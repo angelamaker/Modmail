@@ -636,6 +636,34 @@ class ConfirmThreadCreationView(discord.ui.View):
         self.value = None
 
 
+class ReopenThreadView(discord.ui.View):
+    """
+    Persistent view attached to the "Thread Closed" DM sent to a recipient.
+
+    Clicking the button lets the recipient reopen (open a brand new) thread with
+    the moderators without having to send a message first. Because it is a
+    persistent view (``timeout=None`` and a fixed ``custom_id``) it keeps working
+    after the bot restarts, as long as ``bot.add_view`` is called on startup.
+    """
+
+    def __init__(self, label: str = "Reopen Thread"):
+        super().__init__(timeout=None)
+        # Keep a stable custom_id for persistence, but allow the visible label to
+        # be configured by the server owner.
+        self.reopen_thread.label = label or "Reopen Thread"
+
+    @discord.ui.button(
+        label="Reopen Thread",
+        style=discord.ButtonStyle.blurple,
+        emoji="\N{ENVELOPE}",
+        custom_id="modmail_reopen_thread",
+    )
+    async def reopen_thread(self, interaction: discord.Interaction, button: discord.ui.Button):
+        # Delegate to the bot so all the thread-creation logic (blocks, cooldowns,
+        # disabled DMs, etc.) lives in one place with access to the config.
+        await interaction.client.handle_reopen_interaction(interaction, button)
+
+
 def extract_forwarded_content(message) -> typing.Optional[str]:
     """
     Extract forwarded message content from Discord forwarded messages.

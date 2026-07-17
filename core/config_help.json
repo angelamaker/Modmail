@@ -307,6 +307,39 @@
       "See also: `close_emoji`."
     ]
   },
+  "recipient_thread_reopen": {
+    "default": "Enabled",
+    "description": "Setting this configuration will add a \"Reopen Thread\" button to the message a recipient receives when their thread is closed, letting them open a new thread with the moderators in one click.",
+    "examples": [
+      "`{prefix}config set recipient_thread_reopen yes`",
+      "`{prefix}config set recipient_thread_reopen no`"
+    ],
+    "notes": [
+      "The button label can be changed with `thread_reopen_button_label`.",
+      "The confirmation shown to the recipient is set by `thread_reopen_response`.",
+      "Reopening still respects blocks, disabled DMs and `thread_cooldown`."
+    ]
+  },
+  "thread_reopen_button_label": {
+    "default": "\"Reopen Thread\"",
+    "description": "The label shown on the reopen button attached to a closed thread message.",
+    "examples": [
+      "`{prefix}config set thread_reopen_button_label Contact us again`"
+    ],
+    "notes": [
+      "Only used when `recipient_thread_reopen` is enabled."
+    ]
+  },
+  "thread_reopen_response": {
+    "default": "\"Reopening your thread — a moderator will be with you shortly.\"",
+    "description": "The ephemeral message a recipient sees after clicking the reopen button and a new thread is created.",
+    "examples": [
+      "`{prefix}config set thread_reopen_response We are reopening your ticket now.`"
+    ],
+    "notes": [
+      "Only used when `recipient_thread_reopen` is enabled."
+    ]
+  },
   "thread_show_roles": {
     "default": "Yes",
     "description": "Shows roles on first message sent in thread channels to mods",

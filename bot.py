@@ -56,6 +56,7 @@ from core.utils import (
     tryint,
     human_join,
     extract_forwarded_content,
+    ReopenThreadView,
 )
 
 logger = getLogger(__name__)
@@ -556,6 +557,10 @@ class ModmailBot(commands.Bot):
 
         await self.threads.populate_cache()
 
+        # Register the persistent "Reopen Thread" button so it keeps working on
+        # closing messages sent before the last restart.
+        self.add_view(ReopenThreadView(self.config["thread_reopen_button_label"]))
+
         # closures
         closures = self.config["closures"]
         logger.info("There are %d thread(s) pending to be closed.", len(closures))
@@ -867,6 +872,90 @@ class ModmailBot(commands.Bot):
             logger.debug("Blocked due to thread cooldown, user %s.", author.name)
             return delta
         return
+
+    async def handle_reopen_interaction(
+        self, interaction: discord.Interaction, button: discord.ui.Button
+    ) -> None:
+        """Handle a recipient clicking the "Reopen Thread" button on a closed thread DM."""
+        user = interaction.user
+
+        # Already has an open thread — nothing to reopen.
+        existing = await self.threads.find(recipient=user)
+        if existing is not None:
+            return await interaction.response.send_message(
+                embed=discord.Embed(
+                    description="You already have an open thread with the staff team.",
+                    color=self.main_color,
+                ),
+                ephemeral=True,
+            )
+
+        # Respect the block list.
+        if await self.is_blocked(user):
+            return await interaction.response.send_message(
+                embed=discord.Embed(
+                    title="Message not sent!",
+                    description="You are currently blocked from contacting the staff team.",
+                    color=self.error_color,
+                ),
+                ephemeral=True,
+            )
+
+        # Respect disabled new threads.
+        if self.config["dm_disabled"] in (DMDisabled.NEW_THREADS, DMDisabled.ALL_THREADS):
+            return await interaction.response.send_message(
+                embed=discord.Embed(
+                    title=self.config["disabled_new_thread_title"],
+                    description=self.config["disabled_new_thread_response"],
+                    color=self.error_color,
+                ),
+                ephemeral=True,
+            )
+
+        # Respect the thread cooldown.
+        delta = await self.get_thread_cooldown(user)
+        if delta:
+            return await interaction.response.send_message(
+                embed=discord.Embed(
+                    title=self.config["cooldown_thread_title"],
+                    description=self.config["cooldown_thread_response"].format(delta=delta),
+                    color=self.error_color,
+                ),
+                ephemeral=True,
+            )
+
+        # Acknowledge quickly; thread setup can take a moment.
+        await interaction.response.send_message(
+            embed=discord.Embed(
+                description=self.config["thread_reopen_response"],
+                color=self.main_color,
+            ),
+            ephemeral=True,
+        )
+
+        thread = await self.threads.create(user, creator=user, manual_trigger=False)
+        try:
+            await thread.wait_until_ready()
+        except asyncio.CancelledError:
+            return
+
+        if getattr(thread, "cancelled", False):
+            return
+
+        # Disable the button on the original message so it can't be reused.
+        disabled_view = discord.ui.View(timeout=None)
+        disabled_view.add_item(
+            discord.ui.Button(
+                label=button.label,
+                emoji=button.emoji,
+                style=button.style,
+                disabled=True,
+            )
+        )
+        try:
+            await interaction.message.edit(view=disabled_view)
+        except (discord.HTTPException, discord.NotFound):
+            pass
 
     @staticmethod
     async def add_reaction(

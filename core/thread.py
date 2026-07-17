@@ -32,6 +32,7 @@ from core.utils import (
     AcceptButton,
     DenyButton,
     ConfirmThreadCreationView,
+    ReopenThreadView,
     DummyParam,
     extract_forwarded_content,
 )
@@ -733,6 +734,9 @@ class Thread:
         embed.set_footer(text=footer, icon_url=self.bot.get_guild_icon(guild=self.bot.guild, size=128))
 
         if not silent:
+            # Offer the recipient a button to reopen (open a new) thread with the
+            # moderators straight from the closing message.
+            reopen_enabled = self.bot.config.get("recipient_thread_reopen")
             for user in self.recipients:
                 if not message:
                     if user.id == closer.id:
@@ -742,7 +746,12 @@ class Thread:
                     embed.description = message
 
                 if user is not None:
-                    tasks.append(user.send(embed=embed))
+                    if reopen_enabled:
+                        # A fresh view per send so we never mutate a shared instance.
+                        view = ReopenThreadView(self.bot.config["thread_reopen_button_label"])
+                        tasks.append(user.send(embed=embed, view=view))
+                    else:
+                        tasks.append(user.send(embed=embed))
 
         if delete_channel and self.channel:
             tasks.append(self.channel.delete())
